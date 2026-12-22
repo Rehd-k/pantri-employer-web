@@ -3,7 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { EmployerEvents, track, trackPage } from "@/lib/analytics";
-import type { EmployerEmployee, EmployerOrder, OrderFulfillmentStatus } from "@/lib/types";
+import type {
+  EmployerEmployee,
+  EmployerOrder,
+  FulfillmentMode,
+  OrderFulfillmentStatus,
+} from "@/lib/types";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { DataTable, type Column } from "@/components/ui/Table";
 import { Badge } from "@/components/ui/Badge";
@@ -16,12 +21,18 @@ const STATUS_FILTERS: { label: string; value: OrderFulfillmentStatus | "" }[] = 
   { label: "Pending approval", value: "PENDING_APPROVAL" },
   { label: "All orders", value: "" },
   { label: "Approved", value: "APPROVED" },
+  { label: "Awaiting verification", value: "VERIFICATION_HOLD" },
+  { label: "Sourcing", value: "PROCESSING" },
+  { label: "Ready for pickup", value: "READY_FOR_PICKUP" },
+  { label: "Out for delivery", value: "OUT_FOR_DELIVERY" },
   { label: "Fulfilled", value: "FULFILLED" },
   { label: "Cancelled", value: "CANCELLED" },
+  { label: "Expired", value: "EXPIRED" },
 ];
 
 const CANCELLABLE: OrderFulfillmentStatus[] = [
   "DRAFT",
+  "VERIFICATION_HOLD",
   "PENDING_APPROVAL",
   "APPROVED",
   "PROCESSING",
@@ -31,20 +42,39 @@ const CANCELLABLE: OrderFulfillmentStatus[] = [
 
 type Action = "approve" | "reject" | "cancel";
 
-const TRANSITIONS: Partial<
-  Record<OrderFulfillmentStatus, Array<{ status: OrderFulfillmentStatus; label: string }>>
+type Transition = { status: OrderFulfillmentStatus; label: string };
+
+const TRANSITIONS: Record<
+  FulfillmentMode,
+  Partial<Record<OrderFulfillmentStatus, Transition[]>>
 > = {
-  APPROVED: [{ status: "PROCESSING", label: "Start sourcing" }],
-  PROCESSING: [
-    { status: "OUT_FOR_DELIVERY", label: "In transit" },
-    { status: "READY_FOR_PICKUP", label: "Waiting pickup" },
-  ],
-  OUT_FOR_DELIVERY: [
-    { status: "READY_FOR_PICKUP", label: "Waiting pickup" },
-    { status: "FULFILLED", label: "Delivered" },
-  ],
-  READY_FOR_PICKUP: [{ status: "FULFILLED", label: "Delivered" }],
+  PICKUP: {
+    APPROVED: [{ status: "PROCESSING", label: "Start sourcing" }],
+    PROCESSING: [{ status: "READY_FOR_PICKUP", label: "Ready for pickup" }],
+    READY_FOR_PICKUP: [{ status: "FULFILLED", label: "Picked up" }],
+  },
+  HOME_DELIVERY: {
+    APPROVED: [{ status: "PROCESSING", label: "Start sourcing" }],
+    PROCESSING: [{ status: "OUT_FOR_DELIVERY", label: "Out for delivery" }],
+    OUT_FOR_DELIVERY: [{ status: "FULFILLED", label: "Delivered" }],
+  },
 };
+
+function destinationFor(order: EmployerOrder): { title: string; detail: string | null } {
+  if (order.fulfillmentMode === "HOME_DELIVERY") {
+    const address = order.deliveryAddress;
+    return {
+      title: address
+        ? [address.addressLine, address.city, address.state].filter(Boolean).join(", ")
+        : "No address on file",
+      detail: order.deliveryNote,
+    };
+  }
+  return {
+    title: order.pickupPointLabel ?? "Pickup point",
+    detail: order.pickupPointAddress,
+  };
+}
 
 export default function OrdersPage() {
   const [orders, setOrders] = useState<EmployerOrder[]>([]);
@@ -148,6 +178,21 @@ export default function OrdersPage() {
         </span>
       ),
     },
+    {
+      header: "Destination",
+      accessor: (order) => {
+        const { title, detail } = destinationFor(order);
+        return (
+          <div className="flex flex-col gap-1">
+            <Badge tone={order.fulfillmentMode === "HOME_DELIVERY" ? "info" : "neutral"}>
+              {order.fulfillmentMode === "HOME_DELIVERY" ? "Home delivery" : "Pickup"}
+            </Badge>
+            <p className="text-xs text-slate-700">{title}</p>
+            {detail ? <p className="text-xs text-slate-400">{detail}</p> : null}
+          </div>
+        );
+      },
+    },
     { header: "Total", accessor: (order) => formatNaira(order.totalKobo) },
     { header: "Reserved", accessor: (order) => formatNaira(order.reservedKobo) },
     { header: "Fulfillment", accessor: (order) => <Badge>{order.fulfillmentStatus}</Badge> },
@@ -159,7 +204,8 @@ export default function OrdersPage() {
         const actions: Action[] = [];
         if (order.fulfillmentStatus === "PENDING_APPROVAL") actions.push("approve", "reject");
         if (CANCELLABLE.includes(order.fulfillmentStatus)) actions.push("cancel");
-        const transitions = TRANSITIONS[order.fulfillmentStatus] ?? [];
+        const transitions =
+          TRANSITIONS[order.fulfillmentMode ?? "PICKUP"][order.fulfillmentStatus] ?? [];
 
         if (actions.length === 0 && transitions.length === 0) {
           return <span className="text-xs text-slate-400">No action available</span>;

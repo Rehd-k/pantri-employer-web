@@ -3,20 +3,20 @@ import { formatNaira } from "@/lib/format";
 import type { PublicProductListItem } from "@/lib/public-types";
 import { TrustBadge } from "../primitives";
 
-function primaryPackLabel(product: PublicProductListItem): string {
-  const pack = product.packs?.[0];
-  if (pack?.packageLabel) return pack.packageLabel;
-  if (pack?.brand) return pack.brand;
-  return product.categoryName || "Grocery";
+function sellablePacks(product: PublicProductListItem) {
+  return (product.packs ?? []).filter((pack) => pack.isActive !== false);
 }
 
-function primaryBrand(product: PublicProductListItem): string | null {
-  return product.packs?.[0]?.brand || null;
+function sellablePackLabel(count: number): string {
+  if (count === 0) return "No sellable packs";
+  if (count === 1) return "1 sellable pack";
+  return `${count} sellable packs`;
 }
 
 export function ProductCard({ product }: { product: PublicProductListItem }) {
-  const brand = primaryBrand(product);
-  const label = primaryPackLabel(product);
+  const packs = sellablePacks(product);
+  const onlyPack = packs.length === 1 ? packs[0] : null;
+  const label = onlyPack?.packageLabel || null;
   const imageSrc = product.imageUrl || product.packs?.[0]?.imageUrl;
 
   return (
@@ -45,8 +45,8 @@ export function ProductCard({ product }: { product: PublicProductListItem }) {
         <h3 className="text-base font-bold text-pantri-foreground group-hover:text-pantri-primary">
           {product.name}
         </h3>
-        {brand ? <p className="mt-1 text-xs text-pantri-muted">{brand}</p> : null}
-        <p className="mt-1 text-xs text-pantri-muted">{label}</p>
+        <p className="mt-1 text-xs text-pantri-muted">{sellablePackLabel(packs.length)}</p>
+        {label ? <p className="mt-1 text-xs text-pantri-muted">{label}</p> : null}
         <p className="mt-3 text-sm font-bold text-pantri-foreground">
           From {formatNaira(product.fromPriceKobo)}
         </p>

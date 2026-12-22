@@ -126,7 +126,12 @@ export function ProductDetailContent({ productId }: { productId: string }) {
   }
 
   const imageSrc = selectedPack?.imageUrl || product.imageUrl;
-  const brand = selectedPack?.brand || packs[0]?.brand;
+  const packCountLabel =
+    packs.length === 0
+      ? "No sellable packs"
+      : packs.length === 1
+        ? "1 sellable pack"
+        : `${packs.length} sellable packs`;
 
   return (
     <>
@@ -175,7 +180,7 @@ export function ProductDetailContent({ productId }: { productId: string }) {
               <h1 className="mt-4 text-3xl font-bold tracking-tight text-pantri-foreground sm:text-4xl">
                 {product.name}
               </h1>
-              {brand ? <p className="mt-2 text-sm text-pantri-muted">{brand}</p> : null}
+              <p className="mt-2 text-sm font-medium text-pantri-muted">{packCountLabel}</p>
               {product.description ? (
                 <p className="mt-4 text-base leading-relaxed text-pantri-muted">
                   {product.description}

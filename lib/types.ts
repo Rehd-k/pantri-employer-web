@@ -142,6 +142,7 @@ export interface EmployerExposureBreakdown {
 
 export type OrderFulfillmentStatus =
   | "DRAFT"
+  | "VERIFICATION_HOLD"
   | "PENDING_APPROVAL"
   | "APPROVED"
   | "PROCESSING"
@@ -171,13 +172,30 @@ export interface EmployerOrderItem {
   lineTotalKobo: number;
 }
 
+export type FulfillmentMode = "PICKUP" | "HOME_DELIVERY";
+
+export interface DeliveryAddress {
+  addressLine: string;
+  city: string | null;
+  state: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  note: string | null;
+}
+
 export interface EmployerOrder {
   id: string;
   employeeId: string;
   employerId: string;
-  pickupPointId: string;
+  fulfillmentMode: FulfillmentMode;
+  pickupPointId: string | null;
+  pickupPointLabel: string | null;
+  pickupPointAddress: string | null;
+  deliveryAddress: DeliveryAddress | null;
+  deliveryNote: string | null;
   productType: string;
   fulfillmentStatus: OrderFulfillmentStatus;
+  statusLabel: string;
   creditStatus: OrderCreditStatus;
   subtotalKobo: number;
   deliveryFeeKobo: number;
